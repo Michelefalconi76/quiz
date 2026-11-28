@@ -1,0 +1,4 @@
+tipo;categoria;domanda;A;B;C;D;corretta;punti;tempo
+multipla;Energia;Che cosa misura il kWh?;Potenza;Tensione;Energia;Corrente;C;100;20
+multipla;Vero o falso;Il Sole è una stella.;Vero;Falso;;;A;100;15
+buzzer;Buzzer!;Come si chiama l'unità di misura della potenza elettrica?;;;;;Watt;150;25
