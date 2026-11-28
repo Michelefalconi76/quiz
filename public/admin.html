@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMS Quiz Challenge — Regia</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  body { background: #0d0a2b; font-size: 14px; }
+  #login { min-height: 100vh; display: grid; place-items: center; }
+  #login .card { padding: 32px; width: min(380px, 92vw); text-align: center; }
+  #login .logo { font-size: 32px; margin-bottom: 18px; }
+  input, select, textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--card-border); background: rgba(0,0,0,.3); color: #fff; font-size: 14px; }
+  textarea { resize: vertical; min-height: 64px; }
+  label { display: block; font-weight: 700; font-size: 12px; color: var(--muted); margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .err { color: var(--ko); font-weight: 700; margin-top: 10px; min-height: 1em; }
+
+  nav { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 10px 18px; background: rgba(13,10,43,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--card-border); flex-wrap: wrap; }
+  nav .logo { font-size: 18px; margin-right: 14px; text-align: left; }
+  .tab { background: none; border: 0; color: var(--muted); font-weight: 800; padding: 9px 14px; border-radius: 10px; font-size: 14px; }
+  .tab.active { background: rgba(255,255,255,.1); color: #fff; }
+  nav .sp { flex: 1; }
+  nav a { color: var(--cyan); font-weight: 700; text-decoration: none; margin-left: 10px; font-size: 13px; }
+  section { padding: 18px; max-width: 1400px; margin: 0 auto; }
+
+  .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+  .card { padding: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .phase { font-family: var(--display); font-size: 13px; padding: 4px 10px; border-radius: 99px; background: var(--pink); color: #fff; letter-spacing: .03em; }
+  .cur-q { font-size: 20px; font-weight: 800; margin: 8px 0; line-height: 1.25; }
+  .cur-meta { color: var(--muted); font-weight: 700; display: flex; gap: 12px; flex-wrap: wrap; }
+  .cur-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+  .cur-opts div { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); font-weight: 700; display: flex; gap: 8px; align-items: center; }
+  .cur-opts div.ok { background: rgba(34,197,94,.25); outline: 2px solid var(--ok); }
+  .cur-opts .opt-letter { font-size: 12px; background: var(--c); }
+  .cur-ans { margin-top: 10px; padding: 10px; border-radius: 10px; background: rgba(34,197,94,.2); border: 1px solid var(--ok); font-weight: 800; }
+  .timer { font-family: var(--display); font-size: 44px; color: var(--cyan); }
+  .timer.paused { color: var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .controls .btn { font-size: 13px; }
+  .bigjudge { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .bigjudge .btn { font-size: 18px; padding: 18px; }
+  .buzz-team { margin-top: 12px; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--tc) 35%, transparent); border: 2px solid var(--tc); font-size: 22px; font-weight: 900; text-align: center; }
+
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,.07); text-align: left; vertical-align: middle; }
+  th { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: .06em; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--tc); vertical-align: middle; margin-right: 6px; }
+  .score { font-family: var(--display); color: var(--gold); font-size: 16px; }
+  .adj { display: flex; gap: 4px; }
+  .adj .btn { padding: 5px 8px; font-size: 11px; border-radius: 8px; box-shadow: none; }
+  .ansTag { font-weight: 900; padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,.1); }
+  .ansTag.ok { background: rgba(34,197,94,.3); } .ansTag.ko { background: rgba(255,59,92,.3); }
+
+  .qlist { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow: auto; }
+  .qitem { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid transparent; }
+  .qitem.cur { border-color: var(--gold); background: rgba(255,210,63,.1); }
+  .qitem.played { opacity: .55; }
+  .qitem .n { font-family: var(--display); color: var(--cyan); text-align: center; }
+  .qitem .t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qitem .m { font-size: 11px; color: var(--muted); font-weight: 700; }
+  .tag { font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 6px; background: var(--B); margin-right: 4px; text-transform: uppercase; }
+  .tag.bz { background: var(--ko); }
+
+  .editor { display: grid; grid-template-columns: 1fr 1.1fr; gap: 16px; align-items: start; }
+  @media (max-width: 1000px) { .editor { grid-template-columns: 1fr; } }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .optrow { display: grid; grid-template-columns: 30px 1fr 40px; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .optrow input[type=radio] { width: 20px; height: 20px; accent-color: var(--ok); }
+  .optrow .opt-letter { font-size: 12px; background: var(--c); }
+
+  .teams-admin { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .tcard { padding: 14px; border-radius: 16px; background: rgba(255,255,255,.05); border: 2px solid var(--tc); }
+  .tcard .top { display: grid; grid-template-columns: 1fr 48px; gap: 8px; }
+  .tcard input[type=color] { padding: 2px; height: 40px; }
+  .tcard .qr { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
+  .tcard .qr img { width: 96px; height: 96px; border-radius: 8px; background: #fff; }
+  .tcard .lnk { font-size: 11px; word-break: break-all; color: var(--muted); }
+  .switch { display: flex; align-items: center; gap: 10px; padding: 10px 0; font-weight: 700; }
+  .switch input { width: 20px; height: 20px; accent-color: var(--gold); }
+  .kbd { font-size: 11px; color: var(--muted); margin-top: 10px; }
+  .kbd b { background: rgba(255,255,255,.12); padding: 1px 6px; border-radius: 4px; color: #fff; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #1f1a5a; border: 1px solid var(--card-border); padding: 10px 18px; border-radius: 12px; font-weight: 700; z-index: 99; transition: opacity .3s; }
+</style>
+</head>
+<body>
+<div id="login">
+  <div class="card">
+    <div class="logo">EMS QUIZ<br><small>REGIA</small></div>
+    <input id="pw" type="password" placeholder="Password amministratore" autofocus>
+    <button class="btn gold" style="width:100%;margin-top:12px" id="btnLogin">Entra</button>
+    <div class="err" id="loginErr"></div>
+  </div>
+</div>
+
+<div id="panel" class="hidden">
+  <nav>
+    <div class="logo">EMS QUIZ <span style="color:var(--cyan)">REGIA</span></div>
+    <button class="tab active" data-tab="regia">🎬 Regia</button>
+    <button class="tab" data-tab="domande">❓ Domande</button>
+    <button class="tab" data-tab="squadre">👥 Squadre</button>
+    <button class="tab" data-tab="impostazioni">⚙️ Impostazioni</button>
+    <span class="sp"></span>
+    <span id="connInfo" class="muted"></span>
+    <a href="/host" target="_blank">📺 Apri schermo principale ↗</a>
+  </nav>
+
+  <!-- REGIA -->
+  <section id="tab-regia">
+    <div class="grid">
+      <div>
+        <div class="card">
+          <h3>Stato <span class="phase" id="phaseLbl"></span><span class="sp" style="flex:1"></span><span class="timer" id="timer"></span></h3>
+          <div id="curBox"></div>
+          <div class="controls" id="controls"></div>
+          <div class="kbd">Scorciatoie: <b>N</b> prossima domanda · <b>Spazio</b> avvia/pausa · <b>R</b> rivela · <b>C</b> corretta · <b>X</b> sbagliata · <b>L</b> classifica</div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h3>Squadre e punteggi</h3>
+          <table><thead><tr><th>Squadra</th><th>Stato</th><th>Risposta</th><th>Punti</th><th>Correggi</th></tr></thead><tbody id="scoreBody"></tbody></table>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Scaletta domande</h3>
+        <div class="qlist" id="qlist"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DOMANDE -->
+  <section id="tab-domande" class="hidden">
+    <div class="editor">
+      <div class="card">
+        <h3>Elenco domande <span class="sp" style="flex:1"></span>
+          <button class="btn sm gold" id="btnNewQ">+ Nuova</button></h3>
+        <div class="controls" style="margin:0 0 12px">
+          <button class="btn sm ghost" id="btnExport">⬇ Esporta JSON</button>
+          <label class="btn sm ghost" style="margin:0;color:#fff;font-size:12px;text-transform:uppercase">⬆ Importa JSON<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
+          <label class="btn sm ghost" style="margin:0;color:#fff;font-size:12px;text-transform:uppercase">⬆ Importa CSV<input type="file" id="fileCsv" accept=".csv,text/csv" hidden></label>
+        </div>
+        <div class="qlist" id="qeditList" style="max-height:70vh"></div>
+      </div>
+      <div class="card" id="qform">
+        <h3 id="qformTitle">Nuova domanda</h3>
+        <div class="row3">
+          <div><label>Tipo</label><select id="fType"><option value="multipla">Scelta multipla</option><option value="buzzer">Buzzer (risposta a voce)</option></select></div>
+          <div><label>Punti</label><input id="fPoints" type="number" min="0" step="10" value="100"></div>
+          <div><label>Tempo (secondi)</label><input id="fTime" type="number" min="5" max="300" value="20"></div>
+        </div>
+        <label>Categoria (facoltativa)</label><input id="fCat" maxlength="40" placeholder="Es. Energia, La nostra azienda…">
+        <label>Testo della domanda</label><textarea id="fText" maxlength="400"></textarea>
+        <div id="fOptsBox">
+          <label>Risposte (seleziona quella corretta) — lascia vuote C e D per un Vero/Falso</label>
+          <div id="fOpts"></div>
+        </div>
+        <div id="fAnsBox" class="hidden"><label>Risposta corretta (visibile solo al conduttore fino alla rivelazione)</label><input id="fAnswer" maxlength="200"></div>
+        <label>Immagine (URL facoltativo)</label><input id="fImage" placeholder="https://…">
+        <div class="controls">
+          <button class="btn gold" id="btnSaveQ">💾 Salva domanda</button>
+          <button class="btn ghost" id="btnCancelQ">Annulla</button>
+        </div>
+        <div class="err" id="qErr"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SQUADRE -->
+  <section id="tab-squadre" class="hidden">
+    <div class="card" style="margin-bottom:16px">
+      <h3>Accesso squadre</h3>
+      <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+        <img id="mainQr" style="width:120px;height:120px;border-radius:10px;background:#fff">
+        <div>
+          <div style="font-weight:800">QR generale (mostrato anche sullo schermo principale):</div>
+          <div class="muted" id="mainUrl"></div>
+          <div class="muted" style="margin-top:6px">Ogni squadra può entrare da qui scegliendo il proprio nome. In alternativa usa il QR personale di ogni squadra (sotto) che la fa entrare direttamente.</div>
+        </div>
+        <span class="sp" style="flex:1"></span>
+        <button class="btn gold" id="btnAddTeam">+ Aggiungi squadra</button>
+        <button class="btn ghost" id="btnPrint">🖨 Stampa cartellini QR</button>
+      </div>
+    </div>
+    <div class="teams-admin" id="teamsAdmin"></div>
+  </section>
+
+  <!-- IMPOSTAZIONI -->
+  <section id="tab-impostazioni" class="hidden">
+    <div class="grid">
+      <div class="card">
+        <h3>Gioco</h3>
+        <label>Titolo dell'evento</label><input id="sTitle" maxlength="60">
+        <div class="switch"><input type="checkbox" id="sSpeed"><span>Bonus velocità (fino a +50% dei punti per chi risponde prima — solo scelta multipla)</span></div>
+        <div class="switch"><input type="checkbox" id="sAuto"><span>Chiudi la domanda quando tutte le squadre collegate hanno risposto</span></div>
+        <div class="switch"><input type="checkbox" id="sRename"><span>Le squadre possono cambiare nome dalla lobby</span></div>
+        <label>Penalità risposta sbagliata al buzzer (punti)</label><input id="sPenalty" type="number" min="0" step="10">
+        <div class="controls"><button class="btn gold" id="btnSaveSettings">💾 Salva impostazioni</button></div>
+      </div>
+      <div class="card">
+        <h3>Partita</h3>
+        <p class="muted">Azzera i punteggi e riporta tutti nella lobby. Squadre e domande restano invariate.</p>
+        <button class="btn ko" id="btnReset">↺ Nuova partita (azzera tutto)</button>
+        <p class="muted" style="margin-top:24px">Tutte le modifiche vengono salvate automaticamente sul server (cartella <code>data/</code>). Ricorda di esportare le domande in JSON come backup.</p>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>

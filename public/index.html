@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0830">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>EMS Quiz Challenge</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  body { min-height: 100dvh; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  #app { position: relative; z-index: 1; min-height: 100dvh; display: flex; flex-direction: column; padding: max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom)); }
+  .logo { font-size: 34px; margin: 18px 0 6px; }
+  .sub { text-align: center; color: var(--muted); font-weight: 700; margin-bottom: 18px; }
+  .teams { display: grid; gap: 12px; }
+  .team-btn { display: flex; align-items: center; gap: 12px; padding: 18px; border: 0; border-radius: 16px; font-size: 19px; font-weight: 900; color: #fff; text-align: left;
+              background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 90%, white), var(--tc)); box-shadow: 0 5px 0 color-mix(in srgb, var(--tc) 55%, black); }
+  .team-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 color-mix(in srgb, var(--tc) 55%, black); }
+  .team-btn[disabled] { opacity: .35; filter: grayscale(.7); }
+  .team-btn .st { margin-left: auto; font-size: 12px; font-weight: 800; text-transform: uppercase; opacity: .9; }
+  .err { background: rgba(255,59,92,.18); border: 1px solid var(--ko); border-radius: 12px; padding: 12px; margin: 10px 0; font-weight: 700; text-align: center; }
+
+  .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--tc) 30%, rgba(0,0,0,.2)); border: 2px solid var(--tc); }
+  .bar .nm { font-weight: 900; font-size: 18px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar .sc { font-family: var(--display); color: var(--gold); font-size: 20px; }
+  .bar .rk { font-size: 12px; font-weight: 800; background: rgba(0,0,0,.3); padding: 4px 8px; border-radius: 99px; }
+  .timebar { height: 10px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; margin: 12px 0 4px; }
+  .timebar div { height: 100%; width: 100%; background: linear-gradient(90deg, var(--cyan), var(--gold)); border-radius: 99px; }
+  .timebar.warn div { background: var(--ko); }
+  .timeinfo { display: flex; justify-content: space-between; font-weight: 800; font-size: 13px; color: var(--muted); }
+
+  .stage { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 10px 0; }
+  .msg { text-align: center; }
+  .msg .big { font-family: var(--display); font-size: 34px; line-height: 1.05; color: var(--gold); text-shadow: 0 0 18px rgba(255,210,63,.5); }
+  .msg p { font-size: 17px; font-weight: 700; color: var(--muted); }
+  .qtext { font-size: 18px; font-weight: 800; text-align: center; margin: 6px 0 14px; line-height: 1.25; }
+  .answers { display: grid; gap: 12px; }
+  .ans { display: flex; align-items: center; gap: 12px; border: 0; border-radius: 18px; padding: 18px 16px; min-height: 72px; font-size: 18px; font-weight: 800; color: #fff; text-align: left;
+         background: linear-gradient(180deg, color-mix(in srgb, var(--c) 90%, white), var(--c)); box-shadow: 0 6px 0 color-mix(in srgb, var(--c) 55%, black); }
+  .ans:active { transform: translateY(4px); box-shadow: 0 2px 0 color-mix(in srgb, var(--c) 55%, black); }
+  .ans .opt-letter { font-size: 18px; }
+  .answers.two .ans { min-height: 120px; font-size: 24px; }
+
+  .buzzer-wrap { display: grid; place-items: center; flex: 1; }
+  .buzzer { width: min(78vw, 46dvh); aspect-ratio: 1; border-radius: 50%; border: 0; font-family: var(--display); font-size: clamp(30px, 10vw, 54px); color: #fff;
+            background: radial-gradient(circle at 50% 35%, #ff7d93 0%, #ff1f4b 45%, #a3001f 100%);
+            box-shadow: 0 14px 0 #6b0014, 0 0 0 10px rgba(255,255,255,.12), 0 0 70px rgba(255,31,75,.7); text-shadow: 0 3px 0 rgba(0,0,0,.35); animation: pulse 1.2s infinite; }
+  .buzzer:active { transform: translateY(10px); box-shadow: 0 4px 0 #6b0014, 0 0 0 10px rgba(255,255,255,.12), 0 0 90px rgba(255,31,75,.9); animation: none; }
+  .buzzer[disabled] { animation: none; filter: grayscale(1) brightness(.6); box-shadow: 0 8px 0 #333; }
+
+  .result { text-align: center; padding: 26px 16px; border-radius: 24px; animation: pop .5s both; }
+  .result.ok { background: linear-gradient(180deg, #34d36b, #15a34a); box-shadow: 0 0 50px rgba(34,197,94,.5); }
+  .result.ko { background: linear-gradient(180deg, #ff5a76, #e11d48); box-shadow: 0 0 50px rgba(255,59,92,.5); }
+  .result.none { background: rgba(255,255,255,.08); }
+  .result .ic { font-size: 70px; line-height: 1; }
+  .result .t { font-family: var(--display); font-size: 32px; margin-top: 8px; }
+  .result .p { font-size: 20px; font-weight: 800; margin-top: 6px; }
+  .correct-ans { margin-top: 16px; text-align: center; font-weight: 700; color: var(--muted); }
+  .correct-ans b { color: #fff; }
+
+  .rename { display: flex; gap: 8px; margin-top: 18px; }
+  .rename input { flex: 1; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--card-border); background: rgba(0,0,0,.25); color: #fff; font-size: 16px; font-weight: 700; }
+  .rank-big { font-family: var(--display); font-size: 88px; line-height: 1; color: var(--gold); text-shadow: 0 0 30px rgba(255,210,63,.6); }
+  .foot { text-align: center; font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .foot a { color: var(--muted); }
+  .conn { position: fixed; top: 0; left: 0; right: 0; z-index: 99; text-align: center; background: var(--ko); font-weight: 800; font-size: 13px; padding: 6px; }
+</style>
+</head>
+<body>
+<div class="stage-lights"></div>
+<div id="conn" class="conn hidden">Connessione persa… riconnessione in corso</div>
+<div id="app"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/team.js"></script>
+</body>
+</html>
