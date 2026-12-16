@@ -33,7 +33,9 @@ function persist() {
       fs.writeFileSync(QFILE, JSON.stringify(questions, null, 2));
       fs.writeFileSync(SFILE, JSON.stringify({
         settings,
-        teams: teams.map(({ id, name, color, score, token }) => ({ id, name, color, score, token })),
+        teams: teams.map(({ id, name, color, score, token, members }) => ({ id, name, color, score, token, members })),
+        participants,
+        teamNames,
         played: game.played,
       }, null, 2));
     } catch (e) { console.error('Errore salvataggio:', e.message); }
@@ -45,7 +47,7 @@ const PALETTE = ['#ff3b5c', '#2d8cff', '#22c55e', '#ffc300', '#a855f7', '#ff8a00
 const DEFAULT_NAMES = ['Squadra Rossa', 'Squadra Blu', 'Squadra Verde', 'Squadra Gialla', 'Squadra Viola', 'Squadra Arancio', 'Squadra Turchese', 'Squadra Rosa'];
 
 function makeTeam(i) {
-  return { id: uid(6), name: DEFAULT_NAMES[i % DEFAULT_NAMES.length], color: PALETTE[i % PALETTE.length], score: 0, token: uid(16) };
+  return { id: uid(6), name: DEFAULT_NAMES[i % DEFAULT_NAMES.length], color: PALETTE[i % PALETTE.length], score: 0, token: uid(16), members: [] };
 }
 
 function sanitizeQuestion(q) {
@@ -77,9 +79,13 @@ let settings = Object.assign({
   buzzPenalty: 0,          // punti tolti per una risposta sbagliata al buzzer
   allowTeamRename: true,   // le squadre possono rinominarsi dalla lobby
   autoCloseWhenAll: true,  // chiudi la domanda quando tutte le squadre collegate hanno risposto
+  logoPlate: true,         // riquadro bianco dietro il logo aziendale (utile per loghi scuri)
 }, saved.settings || {});
 let teams = (Array.isArray(saved.teams) && saved.teams.length ? saved.teams : Array.from({ length: 6 }, (_, i) => makeTeam(i)))
-  .map(t => ({ ...t, token: t.token || uid(16), socketId: null }));
+  .map(t => ({ ...t, token: t.token || uid(16), members: Array.isArray(t.members) ? t.members : [], socketId: null }));
+const cleanNames = list => (Array.isArray(list) ? list : []).map(x => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 60)).filter(Boolean).slice(0, 300);
+let teamNames = cleanNames(Array.isArray(saved.teamNames) ? saved.teamNames : readJson(path.join(__dirname, 'team-names.sample.json'), [])).map(n => n.slice(0, 24));
+let participants = cleanNames(Array.isArray(saved.participants) ? saved.participants : readJson(path.join(__dirname, 'participants.sample.json'), []));
 
 // ---------------------------------------------------------------- game state
 // phases: lobby | preview | question | buzzed | closed | reveal | leaderboard | podium
@@ -230,7 +236,7 @@ function rankedTeams() {
   let rank = 0, prev = null;
   return sorted.map((t, i) => {
     if (t.score !== prev) { rank = i + 1; prev = t.score; }
-    return { id: t.id, name: t.name, color: t.color, score: t.score, connected: isConnected(t), rank };
+    return { id: t.id, name: t.name, color: t.color, score: t.score, members: t.members || [], connected: isConnected(t), rank };
   });
 }
 
@@ -258,6 +264,8 @@ function publicState() {
     serverNow: Date.now(),
     title: settings.title,
     allowTeamRename: settings.allowTeamRename,
+    logo: logoUrl(),
+    logoPlate: settings.logoPlate,
     phase: game.phase,
     qIndex: game.qIndex,
     total: questions.length,
@@ -273,6 +281,8 @@ function adminState() {
   s.settings = settings;
   s.questions = questions;
   s.played = game.played;
+  s.participants = participants;
+  s.teamNames = teamNames;
   s.fullQuestion = currentQ();
   s.liveAnswers = round ? round.answers : {};
   s.adminTeams = teams.map(t => ({ id: t.id, name: t.name, color: t.color, score: t.score, token: t.token, connected: isConnected(t) }));
@@ -305,6 +315,7 @@ app.disable('x-powered-by');
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 app.get('/host', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));
+app.get('/squadre', (req, res) => res.sendFile(path.join(__dirname, 'public', 'squadre.html')));
 app.get('/healthz', (req, res) => res.send('ok'));
 
 function lanIp() {
@@ -320,7 +331,14 @@ function baseUrl(req) {
   if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return `http://${lanIp()}:${PORT}`;
   return `${proto}://${host}`;
 }
-app.get('/api/info', (req, res) => res.json({ baseUrl: baseUrl(req), title: settings.title }));
+function logoUrl() {
+  for (const ext of ['svg', 'png', 'webp', 'jpg', 'jpeg']) {
+    const f = path.join(__dirname, 'public', 'logo.' + ext);
+    if (fs.existsSync(f)) return '/logo.' + ext + '?v=' + Math.floor(fs.statSync(f).mtimeMs);
+  }
+  return '';
+}
+app.get('/api/info', (req, res) => res.json({ baseUrl: baseUrl(req), title: settings.title, logo: logoUrl() }));
 app.get('/api/qr', async (req, res) => {
   const text = String(req.query.text || '').slice(0, 600);
   if (!text) return res.status(400).end();
@@ -456,11 +474,11 @@ io.on('connection', socket => {
     game.phase = 'question'; resumeTimer();
   });
   admin('admin:phase', phase => {
-    if (!['lobby', 'leaderboard', 'podium'].includes(phase)) return;
+    if (!['lobby', 'leaderboard', 'podium', 'teams'].includes(phase)) return;
     pauseTimer(); clearTimer();
     game.phase = phase;
     if (phase === 'podium') sfx('fanfare');
-    if (phase === 'leaderboard') sfx('leaderboard');
+    if (phase === 'leaderboard' || phase === 'teams') sfx('leaderboard');
   });
   admin('admin:score', (teamId, delta) => {
     const t = teamById(teamId);
@@ -476,6 +494,22 @@ io.on('connection', socket => {
     game.phase = 'lobby'; game.qIndex = -1; game.played = [];
   });
 
+  admin('admin:participants:set', list => { participants = cleanNames(list); });
+  admin('admin:teamNames:set', list => { teamNames = cleanNames(list).map(n => n.slice(0, 24)); });
+  admin('admin:teams:apply', (groups, names) => {
+    if (!Array.isArray(groups) || groups.length < 1 || groups.length > 12) throw new Error('Numero di squadre non valido (1-12)');
+    while (teams.length < groups.length) teams.push(makeTeam(teams.length));
+    for (const t of teams.slice(groups.length)) {
+      const s = t.socketId && io.sockets.sockets.get(t.socketId);
+      if (s) { s.emit('kicked', 'La squadra è stata rimossa.'); s.data.teamId = null; s.join('public'); }
+    }
+    teams = teams.slice(0, groups.length);
+    teams.forEach((t, i) => {
+      t.members = cleanNames(groups[i]);
+      const nm = Array.isArray(names) && String(names[i] || '').trim();
+      if (nm) t.name = nm.slice(0, 24);
+    });
+  });
   admin('admin:teams:add', () => { if (teams.length < 12) teams.push(makeTeam(teams.length)); });
   admin('admin:teams:update', (id, patch = {}) => {
     const t = teamById(id);
@@ -512,7 +546,7 @@ io.on('connection', socket => {
   admin('admin:settings', patch => {
     if (!patch || typeof patch !== 'object') return;
     if (typeof patch.title === 'string') settings.title = patch.title.slice(0, 60) || 'EMS Quiz Challenge';
-    for (const k of ['speedBonus', 'allowTeamRename', 'autoCloseWhenAll']) if (k in patch) settings[k] = !!patch[k];
+    for (const k of ['speedBonus', 'allowTeamRename', 'autoCloseWhenAll', 'logoPlate']) if (k in patch) settings[k] = !!patch[k];
     if ('buzzPenalty' in patch) settings.buzzPenalty = Math.max(0, parseInt(patch.buzzPenalty, 10) || 0);
   });
 
