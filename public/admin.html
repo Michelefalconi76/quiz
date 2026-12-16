@@ -82,6 +82,17 @@
   .switch input { width: 20px; height: 20px; accent-color: var(--gold); }
   .kbd { font-size: 11px; color: var(--muted); margin-top: 10px; }
   .kbd b { background: rgba(255,255,255,.12); padding: 1px 6px; border-radius: 4px; color: #fff; }
+  .drawGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 14px; }
+  .dteam { border-radius: 14px; border: 2px solid var(--tc); background: color-mix(in srgb, var(--tc) 14%, transparent); padding: 10px; min-height: 80px; }
+  .dteam.over { background: color-mix(in srgb, var(--tc) 35%, transparent); }
+  .dteam h4 { margin: 0 0 8px; display: flex; justify-content: space-between; font-size: 14px; }
+  .dteam h4 span { color: var(--muted); font-size: 12px; }
+  .dteam.reserve { --tc: #777; }
+  .mem { display: inline-block; margin: 3px; padding: 5px 9px; border-radius: 99px; background: rgba(0,0,0,.35); font-weight: 700; font-size: 12px; cursor: grab; user-select: none; }
+  .mem:active { cursor: grabbing; }
+  .numrow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .bigstat { font-family: var(--display); font-size: 28px; color: var(--gold); }
+  .warn { color: var(--gold); font-weight: 700; margin-top: 8px; }
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #1f1a5a; border: 1px solid var(--card-border); padding: 10px 18px; border-radius: 12px; font-weight: 700; z-index: 99; transition: opacity .3s; }
 </style>
 </head>
@@ -97,9 +108,10 @@
 
 <div id="panel" class="hidden">
   <nav>
-    <div class="logo">EMS QUIZ <span style="color:var(--cyan)">REGIA</span></div>
+    <span id="navBrand"></span><div class="logo">EMS QUIZ <span style="color:var(--cyan)">REGIA</span></div>
     <button class="tab active" data-tab="regia">🎬 Regia</button>
     <button class="tab" data-tab="domande">❓ Domande</button>
+    <button class="tab" data-tab="sorteggio">🎲 Sorteggio squadre</button>
     <button class="tab" data-tab="squadre">👥 Squadre</button>
     <button class="tab" data-tab="impostazioni">⚙️ Impostazioni</button>
     <span class="sp"></span>
@@ -166,6 +178,38 @@
     </div>
   </section>
 
+  <!-- SORTEGGIO -->
+  <section id="tab-sorteggio" class="hidden">
+    <div class="grid" style="grid-template-columns: 1fr 1.6fr">
+      <div class="card">
+        <h3>Partecipanti <span class="sp" style="flex:1"></span><span class="bigstat" id="pCount">0</span></h3>
+        <div class="muted" style="font-size:12px">Un nome per riga. Puoi copiare la colonna da Excel e incollarla qui.</div>
+        <textarea id="pList" style="min-height:420px;margin-top:8px;font-size:13px;line-height:1.5"></textarea>
+        <div class="controls">
+          <label class="btn sm ghost" style="margin:0;color:#fff;font-size:12px;text-transform:uppercase">⬆ Importa CSV / TXT<input type="file" id="pFile" accept=".csv,.txt,text/csv,text/plain" hidden></label>
+          <button class="btn sm ghost" id="pSave">💾 Salva elenco</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Crea le squadre</h3>
+        <div class="numrow">
+          <div><label>Numero di squadre</label><input type="number" id="dTeams" min="2" max="12" value="6"></div>
+          <div><label>Membri per squadra (massimo)</label><input type="number" id="dPer" min="1" max="100" value="9"></div>
+        </div>
+        <div class="muted" id="dInfo" style="margin-top:10px;font-weight:700"></div>
+        <div class="controls">
+          <button class="btn gold" id="dDraw">🎲 Sorteggia</button>
+          <button class="btn ok" id="dApply">✅ Conferma squadre</button>
+          <button class="btn ghost" id="dShow">📺 Mostra sullo schermo</button>
+          <a class="btn ghost" href="/squadre" target="_blank" style="text-decoration:none">📄 Pagina elenco squadre ↗</a>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:8px">Dopo il sorteggio puoi spostare un nome da una squadra all'altra trascinandolo. Le squadre diventano effettive solo con <b>Conferma squadre</b>.</div>
+        <div id="dState" class="warn"></div>
+        <div class="drawGrid" id="dGrid"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- SQUADRE -->
   <section id="tab-squadre" class="hidden">
     <div class="card" style="margin-bottom:16px">
@@ -194,6 +238,8 @@
         <div class="switch"><input type="checkbox" id="sSpeed"><span>Bonus velocità (fino a +50% dei punti per chi risponde prima — solo scelta multipla)</span></div>
         <div class="switch"><input type="checkbox" id="sAuto"><span>Chiudi la domanda quando tutte le squadre collegate hanno risposto</span></div>
         <div class="switch"><input type="checkbox" id="sRename"><span>Le squadre possono cambiare nome dalla lobby</span></div>
+        <div class="switch"><input type="checkbox" id="sPlate"><span>Riquadro bianco dietro il logo aziendale (consigliato se il logo è scuro)</span></div>
+        <div class="muted" id="logoInfo" style="font-size:12px"></div>
         <label>Penalità risposta sbagliata al buzzer (punti)</label><input id="sPenalty" type="number" min="0" step="10">
         <div class="controls"><button class="btn gold" id="btnSaveSettings">💾 Salva impostazioni</button></div>
       </div>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squadre — EMS Quiz Challenge</title>
+<link rel="stylesheet" href="/css/style.css">
+<style>
+  #app { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 24px 16px 40px; }
+  .top { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; margin-bottom: 18px; }
+  h1.logo { font-size: clamp(26px, 5vw, 48px); margin: 0; }
+  .bar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 22px; }
+  .bar input { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--card-border); background: rgba(0,0,0,.3); color: #fff; font-size: 16px; min-width: min(360px, 90vw); font-weight: 700; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .team { border-radius: 18px; padding: 16px; background: color-mix(in srgb, var(--tc) 20%, rgba(0,0,0,.25)); border: 3px solid var(--tc); box-shadow: 0 0 24px color-mix(in srgb, var(--tc) 35%, transparent); }
+  .team h2 { margin: 0 0 10px; font-family: var(--display); font-weight: 400; font-size: 22px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .team h2 small { font-family: var(--sans); font-size: 12px; font-weight: 800; opacity: .8; white-space: nowrap; }
+  .team ol { margin: 0; padding-left: 22px; }
+  .team li { font-weight: 700; padding: 3px 0; }
+  .team li.hit { background: var(--gold); color: #2a1600; border-radius: 6px; padding: 3px 6px; }
+  .team.dim { opacity: .3; }
+  .empty { text-align: center; color: var(--muted); font-weight: 700; padding: 40px 0; }
+  @media print {
+    body { background: #fff !important; color: #000; }
+    .stage-lights, .bar, #brand { display: none !important; }
+    h1.logo { color: #000; text-shadow: none; font-size: 26pt; }
+    .team { background: #fff; color: #000; box-shadow: none; break-inside: avoid; border-width: 3px; }
+    .team h2 { color: #000; }
+    .grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="stage-lights"></div>
+<div id="app">
+  <div class="top"><span id="brand"></span><h1 class="logo" id="title">LE SQUADRE</h1></div>
+  <div class="bar">
+    <input id="q" placeholder="🔎 Cerca il tuo nome…" autocomplete="off">
+    <button class="btn ghost" onclick="print()">🖨 Stampa</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  const { $, esc, brand } = EMS;
+  const socket = io();
+  let S = null;
+  socket.on('state', s => { S = s; render(); });
+  $('#q').addEventListener('input', render);
+  function render() {
+    if (!S) return;
+    document.title = 'Squadre — ' + S.title;
+    $('#title').textContent = 'LE SQUADRE — ' + S.title.toUpperCase();
+    $('#brand').innerHTML = brand(S, '54px');
+    const q = $('#q').value.trim().toLowerCase();
+    const teams = [...S.teams].sort((a, b) => a.name.localeCompare(b.name, 'it'));
+    if (!teams.some(t => (t.members || []).length)) { $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1">Le squadre non sono ancora state sorteggiate.</div>'; return; }
+    $('#grid').innerHTML = teams.map(t => {
+      const m = t.members || [];
+      const hit = q && m.some(x => x.toLowerCase().includes(q));
+      return `<div class="team ${q && !hit ? 'dim' : ''}" style="--tc:${esc(t.color)}">
+        <h2>${esc(t.name)} <small>${m.length} giocatori</small></h2>
+        <ol>${m.map(x => `<li class="${q && x.toLowerCase().includes(q) ? 'hit' : ''}">${esc(x)}</li>`).join('')}</ol></div>`;
+    }).join('');
+  }
+})();
+</script>
+</body>
+</html>
