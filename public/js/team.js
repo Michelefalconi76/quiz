@@ -1,6 +1,6 @@
 /* Team smartphone */
 (function () {
-  const { $, esc, LETTERS, syncClock, remainingMs, Sound } = EMS;
+  const { $, esc, LETTERS, syncClock, remainingMs, Sound, brand } = EMS;
   const KEY = 'emsQuizTeam';
   const socket = io({ reconnectionDelayMax: 3000 });
   const app = $('#app');
@@ -49,7 +49,7 @@
 
     const r = S.round || {};
     const b = r.buzz || {};
-    const k = [t.id, S.phase, S.qIndex, S.question && S.question.id, me.answer, JSON.stringify(me.result), b.current, (b.queue || []).indexOf(me.id), (b.lockedOut || []).includes(me.id), r.paused, S.phase === 'lobby' ? t.name : ''].join('|');
+    const k = [t.id, S.phase, S.qIndex, S.question && S.question.id, me.answer, JSON.stringify(me.result), b.current, (b.queue || []).indexOf(me.id), (b.lockedOut || []).includes(me.id), r.paused, S.phase === 'lobby' ? t.name + S.logo + S.logoPlate + (t.members || []).join() : ''].join('|');
     if (k !== key) { key = k; app.innerHTML = header() + `<div class="stage">${stage(t)}</div>` + footer(); bind(); }
     // live header update
     const bar = $('.bar');
@@ -57,16 +57,17 @@
   }
 
   function renderJoin() {
-    const k = 'join|' + S.teams.map(t => t.id + t.connected + t.name).join() + error + kickedMsg;
+    const k = 'join|' + S.logo + S.logoPlate + JSON.stringify(S.teams.map(t => t.members)) + S.teams.map(t => t.id + t.connected + t.name).join() + error + kickedMsg;
     if (k === key) return; key = k;
     app.innerHTML = `
+      ${S.logo ? `<div style="text-align:center;margin-top:16px">${brand(S, '64px')}</div>` : ''}
       <div class="logo">${esc(S.title.toUpperCase())}</div>
       <div class="sub">Scegli la tua squadra</div>
       ${kickedMsg ? `<div class="err">${esc(kickedMsg)}</div>` : ''}
       ${error ? `<div class="err">${esc(error)}</div>` : ''}
       <div class="teams">${S.teams.map(t => `
         <button class="team-btn" data-id="${esc(t.id)}" style="--tc:${esc(t.color)}" ${t.connected ? 'disabled' : ''}>
-          ${esc(t.name)}<span class="st">${t.connected ? 'già collegata' : 'entra ›'}</span></button>`).join('')}</div>
+          <span style="min-width:0"><span style="display:block">${esc(t.name)}</span>${(t.members || []).length ? `<span style="display:block;font-size:12px;font-weight:700;opacity:.9;white-space:normal;line-height:1.3;margin-top:3px">${esc(t.members.join(', '))}</span>` : ''}</span><span class="st">${t.connected ? 'già collegata' : 'entra ›'}</span></button>`).join('')}</div>
       <div class="foot">Un solo telefono per squadra 📱</div>`;
     app.querySelectorAll('.team-btn').forEach(btn => btn.onclick = () => { Sound.unlock(); error = ''; join(btn.dataset.id, null); });
   }
@@ -79,7 +80,8 @@
     const q = S.question, r = S.round || {}, b = r.buzz || {};
     switch (S.phase) {
       case 'lobby':
-        return `<div class="msg"><div class="big pop">SIETE DENTRO!</div><p>Attendete l'inizio del quiz.<br>Guardate lo schermo principale 👀</p></div>
+        return `${S.logo ? `<div style="text-align:center;margin-bottom:18px">${brand(S, '56px')}</div>` : ''}<div class="msg"><div class="big pop">SIETE DENTRO!</div><p>Attendete l'inizio del quiz.<br>Guardate lo schermo principale 👀</p></div>
+          ${(t.members || []).length ? `<div class="card" style="padding:12px 14px;margin-top:6px"><div class="muted" style="font-size:12px;font-weight:800;text-transform:uppercase">La vostra squadra</div><div style="font-weight:700;margin-top:6px;line-height:1.5">${t.members.map(esc).join('<br>')}</div></div>` : ''}
           ${S.allowTeamRename ? `<div class="rename"><input id="newName" maxlength="24" placeholder="Cambia nome squadra" value="${esc(t.name)}"><button class="btn gold" id="btnRename">OK</button></div><div class="foot" id="renameMsg"></div>` : ''}`;
       case 'preview':
         return `<div class="msg"><div class="big pop">${q.type === 'buzzer' ? '🔴 DOMANDA BUZZER' : 'NUOVA DOMANDA'}</div><p>${q.points} punti in palio</p></div><div class="qtext">${esc(q.text)}</div><div class="msg"><p>Preparatevi…</p></div>`;
@@ -112,6 +114,8 @@
         if (res && res.correct) vibrate([60, 40, 60, 40, 160]); else if (res) vibrate(300);
         return html + `<div class="correct-ans">Risposta corretta: <b>${esc(ans)}</b></div>`;
       }
+      case 'teams':
+        return `<div class="msg"><div class="big pop">${esc(t.name)}</div><p>Guardate lo schermo principale 👀</p></div>${(t.members || []).length ? `<div class="card" style="padding:12px 14px"><div style="font-weight:700;line-height:1.6;text-align:center">${t.members.map(esc).join('<br>')}</div></div>` : ''}`;
       case 'leaderboard':
         return `<div class="msg"><p>Siete al</p><div class="rank-big pop">${t.rank}°</div><p>posto con <b style="color:#fff">${t.score}</b> punti</p></div>`;
       case 'podium':

@@ -87,5 +87,10 @@
 
   function ordinal(n) { return n + '°'; }
 
-  window.EMS = { $, esc, LETTERS, syncClock, now, remainingMs, Sound, confetti, ordinal };
+  function brand(S, height, extraStyle = '') {
+    if (!S || !S.logo) return '';
+    return `<span class="brand ${S.logoPlate !== false ? 'plate' : ''}" style="height:${height};${extraStyle}"><img src="${esc(S.logo)}" alt="Logo"></span>`;
+  }
+
+  window.EMS = { brand, $, esc, LETTERS, syncClock, now, remainingMs, Sound, confetti, ordinal };
 })();

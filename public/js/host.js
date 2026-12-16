@@ -1,13 +1,13 @@
 /* Big screen (projector) */
 (function () {
-  const { $, esc, LETTERS, syncClock, remainingMs, Sound, confetti } = EMS;
+  const { $, esc, LETTERS, syncClock, remainingMs, Sound, confetti, brand } = EMS;
   const socket = io();
   let S = null;
   let key = '';
   let baseUrl = location.origin;
   let lastSec = null;
 
-  fetch('/api/info').then(r => r.json()).then(i => { baseUrl = i.baseUrl; if (S && S.phase === 'lobby') { key = ''; render(); } });
+  fetch('/api/info').then(r => r.json()).then(i => { baseUrl = i.baseUrl; const g = $('#gateBrand'); if (g) g.innerHTML = brand({ logo: i.logo, logoPlate: true }, '14vh'); if (S && S.phase === 'lobby') { key = ''; render(); } });
 
   $('#audioGate').onclick = () => { Sound.unlock(); $('#audioGate').remove(); };
   $('#btnMute').onclick = () => { Sound.setMuted(!Sound.isMuted()); $('#btnMute').textContent = Sound.isMuted() ? '🔇' : '🔊'; };
@@ -25,11 +25,13 @@
     if (!S) return;
     document.title = S.title + ' — Schermo';
     $('#hdrTitle').textContent = S.title.toUpperCase();
+    const hb = $('#hdrBrand'), hbk = S.logo + S.logoPlate;
+    if (hb.dataset.k !== hbk) { hb.dataset.k = hbk; hb.innerHTML = brand(S, '6vh'); }
     const inQ = ['preview', 'question', 'buzzed', 'closed', 'reveal'].includes(S.phase);
     $('#counter').textContent = inQ && S.qIndex >= 0 ? `DOMANDA ${S.qIndex + 1} / ${S.total}` : '';
     $('header').style.visibility = S.phase === 'lobby' ? 'hidden' : 'visible';
 
-    const k = [S.phase, S.qIndex, S.question && S.question.id, S.round && S.round.buzz && S.round.buzz.current].join('|');
+    const k = [S.phase === 'teams' ? JSON.stringify(S.teams.map(t => [t.name, t.color, t.members])) : '', S.logo, S.logoPlate, S.phase, S.qIndex, S.question && S.question.id, S.round && S.round.buzz && S.round.buzz.current].join('|');
     if (k !== key) {
       key = k;
       const main = $('#main');
@@ -42,6 +44,7 @@
         case 'reveal': main.innerHTML = viewQuestion(true); break;
         case 'leaderboard': main.innerHTML = viewLeaderboard(); animateBars(); break;
         case 'podium': main.innerHTML = viewPodium(); setTimeout(() => confetti(9000), 2600); break;
+        case 'teams': main.innerHTML = viewTeamList(); break;
       }
     }
     update();
@@ -54,7 +57,7 @@
     const logo = words.length >= 3 ? `${esc(words[0])}<br>${esc(words.slice(1).join(' '))}` : esc(S.title.toUpperCase());
     return `
       <div class="lobby">
-        <div><div class="logo pop">${logo}<small>IL GRANDE QUIZ A SQUADRE</small></div>
+        <div style="text-align:center">${S.logo ? `<div style="margin-bottom:3vh">${brand(S, '13vh')}</div>` : ''}<div class="logo pop">${logo}<small>IL GRANDE QUIZ A SQUADRE</small></div>
           <div class="tag">📱 Inquadra il QR code con <b>un solo telefono per squadra</b> e scegli la tua squadra</div></div>
         <div class="qr-box"><img alt="QR" src="/api/qr?size=600&text=${encodeURIComponent(url)}"><div class="url">${esc(url.replace(/^https?:\/\//, ''))}</div></div>
       </div>
@@ -97,6 +100,25 @@
     </div></div>`;
   }
 
+  function viewTeamList() {
+    const list = [...S.teams].sort((a, b) => S.teams.indexOf(a) - S.teams.indexOf(b));
+    const order = list.slice().sort((a, b) => a.name.localeCompare(b.name, 'it'));
+    const n = order.length;
+    const cols = n <= 2 ? n : n <= 4 ? 2 : n <= 6 ? 3 : 4;
+    const maxM = Math.max(1, ...order.map(t => (t.members || []).length));
+    const rows = Math.ceil(n / cols);
+    // font size so that the longest list fits in the available height
+    const avail = 66 / rows - 6; // vh per card for names
+    const innerCols = maxM * 2.9 > avail * 1.0 && cols <= 3 ? 2 : 1;
+    const fs = Math.max(1.4, Math.min(2.6, avail / Math.ceil(maxM / innerCols) / 1.35));
+    return `<div class="lb-title pop" style="margin-bottom:2.4vh">LE SQUADRE</div>
+      <div class="tl-grid" style="grid-template-columns:repeat(${cols},minmax(0,1fr));--fs:${fs.toFixed(2)}vh;--cols:${innerCols}">
+      ${order.map((t, i) => `<div class="tl-card" style="--tc:${esc(t.color)};animation-delay:${i * 0.15}s">
+        <h3>${esc(t.name)} <small>${(t.members || []).length} giocatori</small></h3>
+        <ul>${(t.members || []).map(m => `<li>${esc(m)}</li>`).join('') || '<li style="opacity:.6">nessun membro assegnato</li>'}</ul></div>`).join('')}
+      </div>`;
+  }
+
   function viewLeaderboard() {
     const max = Math.max(1, ...S.teams.map(t => t.score));
     return `<div class="lb-title pop">CLASSIFICA</div><div class="lb">${S.teams.map((t, i) => `
@@ -117,7 +139,7 @@
         <div class="name" style="animation-delay:${delay + .8}s">${esc(t.name)}</div>
         <div class="pts" style="animation-delay:${delay + 1}s">${t.score} punti</div>
         <div class="block" style="animation-delay:${delay}s">${t.rank}</div></div>` : '<div class="pod"></div>';
-    return `<div class="pod-title pop">🏆 PODIO FINALE 🏆</div>
+    return `${S.logo ? `<div style="text-align:center;margin-bottom:1vh">${brand(S, '8vh')}</div>` : ''}<div class="pod-title pop">🏆 PODIO FINALE 🏆</div>
       <div class="podium">${pod(b, 'p2', .6)}${pod(a, 'p1', 1.4)}${pod(c, 'p3', 0)}</div>
       ${rest.length ? `<div class="others">${rest.map(t => `<span class="chip" style="--tc:${esc(t.color)}">${t.rank}° ${esc(t.name)} — ${t.score}</span>`).join('')}</div>` : ''}`;
   }

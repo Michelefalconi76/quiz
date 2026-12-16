@@ -1,6 +1,6 @@
 /* Admin / direction panel */
 (function () {
-  const { $, esc, LETTERS, syncClock, remainingMs } = EMS;
+  const { $, esc, LETTERS, syncClock, remainingMs, brand } = EMS;
   const socket = io();
   let S = null;
   let baseUrl = location.origin;
@@ -34,11 +34,13 @@
   socket.on('state', s => {
     if (!s.isAdmin) return;
     syncClock(s); S = s;
-    renderRegia(); renderQEditList(); renderTeams();
+    renderRegia(); renderQEditList(); renderTeams(); initDraw();
+    const nb = $('#navBrand'), nbk = S.logo + S.logoPlate;
+    if (nb.dataset.k !== nbk) { nb.dataset.k = nbk; nb.innerHTML = brand(S, '34px', 'margin-right:4px;border-radius:8px;box-shadow:none'); }
   });
 
   // ---------- REGIA
-  const PHASES = { lobby: 'Lobby', preview: 'Anteprima', question: 'Risposte aperte', buzzed: 'Buzzer prenotato', closed: 'Risposte chiuse', reveal: 'Soluzione', leaderboard: 'Classifica', podium: 'Podio' };
+  const PHASES = { teams: 'Elenco squadre', lobby: 'Lobby', preview: 'Anteprima', question: 'Risposte aperte', buzzed: 'Buzzer prenotato', closed: 'Risposte chiuse', reveal: 'Soluzione', leaderboard: 'Classifica', podium: 'Podio' };
   const teamMap = () => Object.fromEntries(S.adminTeams.map(t => [t.id, t]));
 
   function nextIndex() {
@@ -70,7 +72,7 @@
       const online = S.adminTeams.filter(t => t.connected).length;
       cur = `<div class="cur-q">Lobby — ${online}/${S.adminTeams.length} squadre collegate</div><div class="muted">Proietta lo schermo principale: le squadre inquadrano il QR. Quando sono pronte, lancia la prima domanda.</div>`;
     } else {
-      cur = `<div class="cur-q">${S.phase === 'podium' ? '🏆 Podio finale in onda' : '📊 Classifica in onda'}</div>`;
+      cur = `<div class="cur-q">${S.phase === 'podium' ? '🏆 Podio finale in onda' : S.phase === 'teams' ? '👥 Elenco squadre in onda' : '📊 Classifica in onda'}</div>`;
     }
     $('#curBox').innerHTML = cur;
 
@@ -97,7 +99,7 @@
     if (['lobby', 'reveal', 'leaderboard', 'podium', 'closed', 'preview'].includes(S.phase) || !inQ) {
       if (ni >= 0) c += b('next', `⏭ Domanda ${ni + 1} (anteprima)`, S.phase === 'reveal' || S.phase === 'leaderboard' || S.phase === 'lobby' ? 'gold' : 'ghost') + b('nextNow', `⚡ Domanda ${ni + 1} subito`, 'ghost');
     }
-    c += `<span style="flex:1"></span>` + b('leaderboard', '📊 Classifica', 'ghost') + b('podium', '🏆 Podio finale', 'ghost') + b('lobby', '🏠 Lobby', 'ghost');
+    c += `<span style="flex:1"></span>` + b('teams', '👥 Squadre', 'ghost') + b('leaderboard', '📊 Classifica', 'ghost') + b('podium', '🏆 Podio finale', 'ghost') + b('lobby', '🏠 Lobby', 'ghost');
     $('#controls').innerHTML = c;
 
     // scores
@@ -142,7 +144,7 @@
       case 'reopen': return emit('admin:reopenBuzz');
       case 'next': return ni >= 0 && emit('admin:load', ni, false);
       case 'nextNow': return ni >= 0 && emit('admin:load', ni, true);
-      case 'leaderboard': case 'podium': case 'lobby': return emit('admin:phase', a);
+      case 'teams': case 'leaderboard': case 'podium': case 'lobby': return emit('admin:phase', a);
     }
   }
 
@@ -340,7 +342,7 @@
       .c{border:3px solid;border-radius:6mm;padding:6mm;text-align:center;break-inside:avoid}
       h1{margin:0 0 2mm;font-size:22pt}h2{margin:0 0 4mm;font-size:11pt;color:#555;font-weight:normal}img{width:60mm;height:60mm}
       p{font-size:10pt;color:#333;margin:3mm 0 0}</style></head><body><div class="g">
-      ${S.adminTeams.map(t => `<div class="c" style="border-color:${esc(t.color)}"><h1 style="color:${esc(t.color)}">${esc(t.name)}</h1><h2>${esc(S.title)}</h2>
+      ${S.adminTeams.map(t => `<div class="c" style="border-color:${esc(t.color)}">${S.logo ? `<img src="${location.origin}${esc(S.logo)}" style="height:14mm;width:auto;margin-bottom:3mm">` : ''}<h1 style="color:${esc(t.color)}">${esc(t.name)}</h1><h2>${esc(S.title)}</h2>
       <img src="${location.origin}/api/qr?size=500&text=${encodeURIComponent(teamLink(t))}"><p>Inquadra con <b>un solo telefono</b> per la squadra</p></div>`).join('')}
       </div><script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);
     w.document.close();
@@ -350,11 +352,141 @@
   function fillSettings() {
     if (!S) return;
     $('#sTitle').value = S.settings.title; $('#sSpeed').checked = S.settings.speedBonus; $('#sAuto').checked = S.settings.autoCloseWhenAll;
-    $('#sRename').checked = S.settings.allowTeamRename; $('#sPenalty').value = S.settings.buzzPenalty;
+    $('#sRename').checked = S.settings.allowTeamRename; $('#sPlate').checked = S.settings.logoPlate !== false;
+    $('#logoInfo').textContent = S.logo ? '✓ Logo caricato (' + S.logo.split('?')[0] + ')' : 'Nessun logo: carica su GitHub un file public/logo.png (oppure .svg / .jpg / .webp).'; $('#sPenalty').value = S.settings.buzzPenalty;
   }
   $('#btnSaveSettings').onclick = () => emit('admin:settings', {
     title: $('#sTitle').value, speedBonus: $('#sSpeed').checked, autoCloseWhenAll: $('#sAuto').checked,
-    allowTeamRename: $('#sRename').checked, buzzPenalty: +$('#sPenalty').value,
+    allowTeamRename: $('#sRename').checked, logoPlate: $('#sPlate').checked, buzzPenalty: +$('#sPenalty').value,
   }).then(() => toast('Impostazioni salvate ✓'));
   $('#btnReset').onclick = () => { if (confirm('Azzerare tutti i punteggi e ricominciare dalla lobby?')) emit('admin:resetGame').then(() => toast('Nuova partita pronta')); };
+
+  // ---------- SORTEGGIO SQUADRE
+  let draft = null;          // array of arrays (preview)
+  let reserve = [];          // names left out
+  let draftNames = [];       // team names for the draft
+  let drawInit = false;
+  let perTouched = false;
+  const PAL = ['#ff3b5c', '#2d8cff', '#22c55e', '#ffc300', '#a855f7', '#ff8a00', '#14d3c9', '#ff5fd2'];
+  const readList = () => $('#pList').value.split(/\r?\n/).map(x => x.replace(/[;,\t]+$/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const uniq = arr => [...new Set(arr)];
+  const readNames = () => uniq($('#nList').value.split(/\r?\n/).map(x => x.replace(/[;,\t]+$/, '').trim().slice(0, 24)).filter(Boolean));
+  function pickNames(k) {
+    if (!$('#nRandom').checked) return Array.from({ length: k }, (_, i) => S.adminTeams[i] ? S.adminTeams[i].name : `Squadra ${i + 1}`);
+    const pool = shuffle(readNames());
+    return Array.from({ length: k }, (_, i) => pool[i] || `Squadra ${i + 1}`);
+  }
+
+  function initDraw() {
+    if (drawInit || !S) return;
+    drawInit = true;
+    $('#pList').value = (S.participants || []).join('\n');
+    $('#nList').value = (S.teamNames || []).join('\n');
+    $('#dTeams').value = S.adminTeams.length || 6;
+    const hasMembers = S.adminTeams.some(t => t.members && t.members.length);
+    if (hasMembers) {
+      draft = S.adminTeams.map(t => [...(t.members || [])]);
+      draftNames = S.adminTeams.map(t => t.name);
+      const assigned = new Set(draft.flat());
+      reserve = readList().filter(n => !assigned.has(n));
+      $('#dPer').value = Math.max(...draft.map(g => g.length), 1);
+      perTouched = true;
+    } else autoPer();
+    updInfo(); renderDraft(hasMembers ? 'Squadre attualmente in gioco.' : '');
+  }
+
+  function autoPer() {
+    const n = readList().length, k = Math.max(1, +$('#dTeams').value || 1);
+    if (!perTouched) $('#dPer').value = Math.max(1, Math.ceil(n / k));
+  }
+  function updInfo() {
+    const names = readList(), n = names.length, k = +$('#dTeams').value || 0, per = +$('#dPer').value || 0;
+    $('#pCount').textContent = n;
+    const dup = names.length - uniq(names).length;
+    let msg = `${n} partecipanti → ${k} squadre`;
+    if (k > 0 && per > 0) {
+      const cap = k * per;
+      if (cap >= n) { const base = Math.floor(n / k), extra = n % k; msg += extra ? ` (${extra} da ${base + 1} e ${k - extra} da ${base})` : ` da ${base}`; }
+      else msg += ` da ${per} — ⚠ ${n - cap} persone resteranno fuori (riserve)`;
+    }
+    if (dup) msg += ` · ⚠ ${dup} nomi duplicati`;
+    $('#dInfo').textContent = msg;
+    const tn = readNames().length;
+    $('#nInfo').textContent = $('#nRandom').checked ? (tn >= k ? `${tn} nomi disponibili` : `⚠ solo ${tn} nomi per ${k} squadre: le altre avranno un nome generico`) : 'i nomi attuali restano invariati';
+  }
+
+  function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  function doDraw() {
+    const names = uniq(readList()), k = Math.min(12, Math.max(2, +$('#dTeams').value || 2)), per = Math.max(1, +$('#dPer').value || 1);
+    if (!names.length) return toast('Inserisci almeno un partecipante');
+    const pool = shuffle(names);
+    draft = Array.from({ length: k }, () => []);
+    reserve = [];
+    pool.forEach((name, i) => {
+      const t = i % k;
+      if (Math.floor(i / k) < per) draft[t].push(name); else reserve.push(name);
+    });
+    draftNames = pickNames(k);
+    renderDraft('Anteprima del sorteggio: premi "Conferma squadre" per renderla effettiva.');
+  }
+
+  function teamLabel(i) { if (draftNames[i]) return draftNames[i]; const t = S.adminTeams[i]; return t ? t.name : `Squadra ${i + 1}`; }
+  function teamColor(i) { const t = S.adminTeams[i]; return t ? t.color : PAL[i % PAL.length]; }
+
+  function renderDraft(state) {
+    $('#dState').textContent = state || '';
+    if (!draft) { $('#dGrid').innerHTML = '<div class="muted">Premi "Sorteggia" per creare le squadre.</div>'; return; }
+    const box = (arr, idx, title, color, cls = '') => `
+      <div class="dteam ${cls}" data-drop="${idx}" style="--tc:${esc(color)}">
+        <h4>${esc(title)} <span>${arr.length} ${arr.length === 1 ? 'persona' : 'persone'}</span></h4>
+        ${arr.map(n => `<span class="mem" draggable="true" data-name="${esc(n)}" data-from="${idx}">${esc(n)}</span>`).join('') || '<span class="muted" style="font-size:12px">vuota</span>'}
+      </div>`;
+    $('#dGrid').innerHTML = draft.map((g, i) => box(g, i, teamLabel(i), teamColor(i))).join('') + (reserve.length ? box(reserve, 'r', 'Riserve / non assegnati', '#777', 'reserve') : '');
+  }
+
+  // drag & drop between teams
+  let dragging = null;
+  $('#dGrid').addEventListener('dragstart', e => { const m = e.target.closest('.mem'); if (!m) return; dragging = { name: m.dataset.name, from: m.dataset.from }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', m.dataset.name); });
+  $('#dGrid').addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d && dragging) { e.preventDefault(); d.classList.add('over'); } });
+  $('#dGrid').addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('over'); });
+  $('#dGrid').addEventListener('drop', e => {
+    const d = e.target.closest('[data-drop]'); if (!d || !dragging) return;
+    e.preventDefault();
+    const list = k => (k === 'r' ? reserve : draft[+k]);
+    const from = list(dragging.from), to = list(d.dataset.drop);
+    const i = from.indexOf(dragging.name);
+    if (i >= 0 && from !== to) { from.splice(i, 1); to.push(dragging.name); }
+    dragging = null;
+    renderDraft('Modifica manuale: premi "Conferma squadre" per renderla effettiva.');
+  });
+
+  $('#pList').addEventListener('input', () => { autoPer(); updInfo(); });
+  $('#dTeams').addEventListener('input', () => { autoPer(); updInfo(); });
+  $('#nList').addEventListener('input', updInfo);
+  $('#nRandom').addEventListener('change', updInfo);
+  $('#dNames').onclick = () => { if (!draft) return toast('Prima fai il sorteggio'); draftNames = pickNames(draft.length); renderDraft('Nomi rimescolati: premi "Conferma squadre" per renderli effettivi.'); };
+  $('#dPer').addEventListener('input', () => { perTouched = true; updInfo(); });
+  $('#pSave').onclick = () => emit('admin:participants:set', uniq(readList())).then(() => toast('Elenco partecipanti salvato ✓'));
+  $('#pFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const rows = (await f.text()).replace(/^﻿/, '').split(/\r?\n/).map(r => r.split(/[;,\t]/).map(c => c.replace(/^"|"$/g, '').trim()).filter(Boolean).join(' ')).filter(Boolean);
+    if (rows.length && /^(nome|nominativo|partecipant)/i.test(rows[0])) rows.shift();
+    $('#pList').value = rows.join('\n'); perTouched = false; autoPer(); updInfo();
+    toast(`${rows.length} nomi importati`);
+  };
+  $('#dDraw').onclick = doDraw;
+  $('#dApply').onclick = async () => {
+    if (!draft) return toast('Prima fai il sorteggio');
+    const extra = S.adminTeams.length - draft.length;
+    let msg = `Confermare ${draft.length} squadre?`;
+    if (extra > 0) msg += `\n\nVerranno eliminate ${extra} squadre in eccesso (le ultime dell'elenco).`;
+    if (S.adminTeams.some(t => t.score)) msg += '\n\nI punteggi attuali restano invariati: per azzerarli usa Impostazioni → Nuova partita.';
+    if (!confirm(msg)) return;
+    await emit('admin:participants:set', uniq(readList()));
+    await emit('admin:teamNames:set', readNames());
+    await emit('admin:teams:apply', draft, draftNames);
+    renderDraft('✓ Squadre confermate. Ora puoi mostrarle sullo schermo o aprire la pagina elenco.');
+    toast('Squadre create ✓');
+  };
+  $('#dShow').onclick = () => emit('admin:phase', 'teams').then(() => toast('Elenco squadre sullo schermo principale'));
 })();
